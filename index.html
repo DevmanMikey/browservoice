@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Puter AI Chat</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://js.puter.com/v2/"></script>
+    <style>
+        :root {
+            --sidebar-width: 260px;
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #1f2937; } /* gray-800 */
+        ::-webkit-scrollbar-thumb { background: #4b5563; border-radius: 3px; } /* gray-600 */
+        ::-webkit-scrollbar-thumb:hover { background: #6b7280; } /* gray-500 */
+
+        /* A subtle glow for the status light */
+        .light-glow {
+            box-shadow: 0 0 10px var(--glow-color), 0 0 5px var(--glow-color);
+        }
+        .hidden { display: none; }
+        .shadow-lg { box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05); }
+
+        /* Sidebar transitions */
+        #sidebar {
+            width: var(--sidebar-width);
+            transition: margin-left 0.3s ease-in-out;
+            margin-left: 0;
+            flex-shrink: 0; /* Prevent sidebar from shrinking */
+        }
+        #main-content {
+            flex-grow: 1; /* Allow main content to grow */
+            transition: margin-left 0.3s ease-in-out;
+            /* margin-left is handled by the parent 'flex' now */
+        }
+        body.sidebar-closed #sidebar {
+            margin-left: calc(-1 * var(--sidebar-width));
+        }
+        /* No margin change needed for main-content when sidebar is closed */
+
+        /* Settings Modal */
+        #settings-modal {
+            transition: opacity 0.3s ease-in-out, transform 0.3s ease-in-out;
+        }
+        #settings-modal.hidden {
+            opacity: 0;
+            transform: scale(0.95);
+            pointer-events: none;
+        }
+
+        /* Blinking cursor for streaming */
+        .blinking-cursor {
+            font-weight: bold;
+            animation: blink 1s step-end infinite;
+        }
+        @keyframes blink {
+            from, to { color: transparent; }
+            50% { color: inherit; }
+        }
+
+        /* Voice input animation */
+        .voice-wave {
+            animation: pulse 1.5s infinite ease-in-out;
+        }
+        @keyframes pulse {
+            0% { transform: scale(1); opacity: 0.7; }
+            50% { transform: scale(1.1); opacity: 1; }
+            100% { transform: scale(1); opacity: 0.7; }
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-100 font-sans flex h-screen overflow-hidden sidebar-closed" style="font-family: 'Inter', sans-serif;">
+
+    <!-- Sidebar (Conversation History) -->
+    <aside id="sidebar" class="bg-gray-800 h-full flex flex-col">
+        <!-- Sidebar Header -->
+        <div class="p-4 flex justify-between items-center border-b border-gray-700">
+            <h2 class="text-lg font-semibold text-white">DeployVoice</h2> <!-- UPDATED HEADER -->
+            <!-- Close Button (Chevron) -->
+            <button id="sidebar-toggle-close" class="p-1 rounded-md hover:bg-gray-700" title="Close history">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
+            </button>
+        </div>
+
+        <!-- Conversation List -->
+        <div id="conversation-list" class="flex-1 p-2 space-y-1 overflow-y-auto">
+            <!-- UPDATED TEXT -->
+            <div class="p-3 rounded-md text-gray-400 text-sm">
+                 BrowserVoice - Conversations that run entirely in your browser — local speech-to-text, Puter’s voice synthesis, zero backend.
+            </div>
+        </div>
+
+        <!-- Sidebar Footer -->
+        <div class="p-4 border-t border-gray-700">
+            <button id="settings-button" class="flex items-center w-full p-2 rounded-md hover:bg-gray-700" title="Open Settings">
+                <svg class="w-6 h-6 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                <span>Settings</span>
+            </button>
+        </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <div id="main-content" class="flex flex-col h-screen">
+        <!-- Header -->
+        <header class="bg-gray-800 p-4 flex justify-between items-center shadow-lg z-10">
+            <!-- Hamburger Toggle (Moved back here) -->
+            <button id="sidebar-toggle-open" class="p-1 rounded-md hover:bg-gray-700" title="Open history">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
+            </button>
+
+            <!-- Status Indicator -->
+            <div id="status-container" class="flex items-center">
+                <div id="status-light" class="w-4 h-4 rounded-full bg-gray-500 mr-2 transition-colors" style="--glow-color: #718096;"></div>
+                <span id="status-text" class="text-gray-300 hidden sm:inline">Ready</span>
+            </div>
+
+            <div class="w-6"></div> <!-- Spacer -->
+        </header>
+
+        <!-- Chat Messages -->
+        <div id="chat-messages" class="flex-1 p-4 space-y-4 overflow-y-auto bg-gray-900">
+            <!-- Messages will be injected here by JavaScript -->
+            <div class="p-3 rounded-lg bg-blue-600 max-w-lg shadow">
+                <p>Hello! I'm ready to chat. Type a message or click the wave icon to use your voice.</p>
+            </div>
+        </div>
+
+        <!-- Error Toast -->
+        <div id="error-toast" class="hidden absolute bottom-24 right-4 bg-red-600 text-white p-4 rounded-lg shadow-xl transition-all duration-300 ease-out translate-x-full">
+            <span id="error-message"></span>
+        </div>
+
+        <!-- Footer / Input Area -->
+        <footer class="p-4 bg-gray-800 shadow-inner-top">
+            <div class="max-w-3xl mx-auto">
+                <div class="relative flex items-center bg-gray-700 rounded-2xl p-2 pr-4">
+
+                    <!-- Text Input Area (Default) -->
+                    <textarea id="text-input" class="flex-1 bg-transparent px-4 py-3 text-white focus:outline-none resize-none" rows="1" placeholder="Type your message..."></textarea>
+
+                    <!-- Voice Input Area (Overlay) -->
+                    <div id="voice-input-overlay" class="hidden absolute inset-0 flex items-center justify-center px-4 py-3 bg-gray-700 rounded-2xl">
+                        <span id="voice-status-text" class="text-gray-400">Listening...</span>
+                    </div>
+
+                    <!-- Voice Toggle Button -->
+                    <button id="voice-toggle-button" class="p-2 rounded-full hover:bg-gray-600 transition-colors" title="Use Voice">
+                         <!-- Synwave Icon -->
+                        <svg class="w-6 h-6 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8v8m4-8v8m4-8v8m4-8v8m4-8v8"></path>
+                        </svg>
+                    </button>
+
+                    <!-- Send Button -->
+                    <button id="send-button" class="p-2 rounded-full bg-blue-600 hover:bg-blue-700 transition-colors ml-2" title="Send Message">
+                        <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+                    </button>
+
+                    <!-- Stop Speaking Button -->
+                    <button id="stop-speaking-button" class="hidden p-2 rounded-full bg-red-600 hover:bg-red-700 transition-colors ml-2" title="Stop Speaking">
+                        <svg class="w-6 h-6 text-white" fill="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M6 6h12v12H6z"></path></svg>
+                    </button>
+
+                </div>
+                 <!-- UPDATED FOOTER TEXT -->
+                <a href="https://developer.puter.com" target="_blank" class="text-gray-500 text-xs text-center block mt-3 hover:text-gray-400">Developed by Mike Bentley, powered by Puter.</a>
+            </div>
+        </footer>
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="settings-modal" class="hidden absolute inset-0 bg-black bg-opacity-70 flex items-center justify-center z-50 p-4">
+        <div class="bg-gray-800 rounded-lg shadow-xl w-full max-w-md">
+            <!-- Modal Header -->
+            <div class="p-4 border-b border-gray-700 flex justify-between items-center">
+                <h2 class="text-xl font-semibold">Settings</h2>
+                <button id="settings-close-button" class="p-1 rounded-md hover:bg-gray-700" title="Close Settings">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+
+            <!-- Modal Body -->
+            <div class="p-6 space-y-6">
+                <!-- AI Model -->
+                <div>
+                    <label for="model-select" class="block text-sm font-medium text-gray-300 mb-1">AI Model</label>
+                    <select id="model-select" class="w-full bg-gray-700 text-white rounded-md p-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <option value="gpt-5-nano">GPT-5 Nano (Default)</option>
+                        <option value="claude-3-haiku">Claude 3 Haiku</option>
+                        <option value="gemma-7b-it">Gemma 7B</option>
+                    </select>
+                </div>
+
+                <!-- Voice Selection (UPDATED) -->
+                <div>
+                    <label for="voice-select" class="block text-sm font-medium text-gray-300 mb-1">Voice (Neural)</label>
+                    <select id="voice-select" class="w-full bg-gray-700 text-white rounded-md p-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <option value="Joanna">Joanna (US, Female)</option>
+                        <option value="Matthew">Matthew (US, Male)</option>
+                        <option value="Amy">Amy (UK, Female)</option>
+                        <option value="Brian">Brian (UK, Male)</option>
+                    </select>
+                </div>
+
+                <!-- Silence Threshold -->
+                <div>
+                    <label for="silence-threshold" class="block text-sm font-medium text-gray-300 mb-1">Silence Threshold (ms)</label>
+                    <input type="range" id="silence-threshold" min="500" max="3000" step="100" value="1000" class="w-full">
+                    <span id="silence-value" class="text-sm text-gray-400">1000 ms</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+    <script>
+        // --- DOM Elements ---
+        const body = document.body;
+        const chatMessages = document.getElementById('chat-messages');
+        const statusLight = document.getElementById('status-light');
+        const statusText = document.getElementById('status-text');
+
+        // --- Sidebar ---
+        const sidebar = document.getElementById('sidebar');
+        const sidebarToggleOpen = document.getElementById('sidebar-toggle-open'); // Button in main header
+        const sidebarToggleClose = document.getElementById('sidebar-toggle-close'); // Button in sidebar header
+
+        // --- Main Content ---
+        const mainContent = document.getElementById('main-content');
+
+        // --- Footer ---
+        const textInput = document.getElementById('text-input');
+        const sendButton = document.getElementById('send-button');
+        const voiceToggleButton = document.getElementById('voice-toggle-button');
+        const voiceInputOverlay = document.getElementById('voice-input-overlay');
+        const voiceStatusText = document.getElementById('voice-status-text');
+        const stopSpeakingButton = document.getElementById('stop-speaking-button');
+
+        // --- Settings Modal ---
+        const settingsModal = document.getElementById('settings-modal');
+        const settingsButton = document.getElementById('settings-button');
+        const settingsCloseButton = document.getElementById('settings-close-button');
+        const modelSelect = document.getElementById('model-select');
+        const voiceSelect = document.getElementById('voice-select');
+        const silenceThreshold = document.getElementById('silence-threshold');
+        const silenceValue = document.getElementById('silence-value');
+
+        // --- Error Toast ---
+        const errorToast = document.getElementById('error-toast');
+        const errorMessage = document.getElementById('error-message');
+
+        // --- State ---
+        let chatMode = 'text'; // 'text' or 'voice-input'
+        let isProcessing = false; // Is AI thinking/speaking?
+        let isAuthenticated = false;
+        let currentAudio = null;
+        let speechChunkQueue = []; // For fake streaming
+        let chatHistory = [{ role: 'assistant', content: "Hello! I'm ready to chat. Type a message or click the wave icon to use your voice." }];
+
+        // --- Settings State (with defaults - UPDATED) ---
+        let settings = {
+            model: 'gpt-5-nano',
+            voice: 'Joanna',
+            silenceThreshold: 1000
+        };
+
+        // --- Speech API ---
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        let recognition = null;
+        if (!SpeechRecognition) {
+            showError("Speech Recognition API not supported. Please use Chrome or Safari.");
+            voiceToggleButton.disabled = true;
+            voiceToggleButton.classList.add('opacity-50', 'cursor-not-allowed');
+        } else {
+            recognition = new SpeechRecognition();
+            recognition.continuous = false; // Using simpler non-continuous mode
+            recognition.interimResults = true;
+            recognition.lang = 'en-US';
+
+            // --- Recognition Event Listeners ---
+            recognition.onstart = () => {
+                console.log('Recognition started');
+                voiceStatusText.textContent = 'Listening...';
+                voiceToggleButton.classList.add('text-blue-500', 'voice-wave');
+                updateStatus('Listening...', 'bg-green-500');
+            };
+
+            recognition.onresult = (event) => {
+                let interimTranscript = '';
+                let finalTranscript = '';
+
+                for (let i = event.resultIndex; i < event.results.length; ++i) {
+                    if (event.results[i].isFinal) {
+                        finalTranscript += event.results[i][0].transcript;
+                    } else {
+                        interimTranscript += event.results[i][0].transcript;
+                    }
+                }
+
+                if (interimTranscript) {
+                    voiceStatusText.textContent = interimTranscript;
+                }
+
+                if (finalTranscript.trim() && !isProcessing) {
+                    console.log('Final Transcript:', finalTranscript);
+                    isProcessing = true;
+                    // recognition.stop(); // Non-continuous mode stops automatically
+
+                    const userText = finalTranscript.trim();
+                    addMessage(userText, 'user');
+                    chatHistory.push({ role: 'user', content: userText });
+
+                    getAIResponse(userText);
+                }
+            };
+
+            recognition.onerror = (event) => {
+                if (event.error === 'no-speech') {
+                    console.log('Recognition timed out (no speech).');
+                     // If it times out, restart listening automatically IF in voice mode and not processing
+                     if (chatMode === 'voice-input' && !isProcessing) {
+                         try { recognition.start(); } catch(e) { console.error("Error restarting after no-speech:", e); }
+                     }
+                } else if (event.error === 'not-allowed') {
+                    showError("Microphone access was denied. Please allow access.");
+                    stopVoiceInput();
+                } else {
+                    console.error('Speech recognition error:', event.error);
+                     showError(`Speech Error: ${event.error}`);
+                     stopVoiceInput(); // Stop on other errors
+                }
+            };
+
+            recognition.onend = () => {
+                console.log('Recognition ended.');
+                voiceToggleButton.classList.remove('text-blue-500', 'voice-wave');
+
+                // Auto-restart logic for non-continuous mode IF still in voice mode and not currently processing AI response
+                if (chatMode === 'voice-input' && !isProcessing) {
+                    console.log('Recognition ended cleanly, restarting...');
+                    try {
+                        recognition.start();
+                    } catch(e) {
+                         if (e.name !== 'InvalidStateError') { // Avoid logging if it's already restarting
+                            console.error("Error restarting recognition in onend:", e);
+                         }
+                    }
+                } else if (chatMode !== 'voice-input') {
+                    stopVoiceInput(false); // Clean up UI if mode changed while stopping
+                }
+            };
+        }
+
+        // --- Initialization ---
+        document.addEventListener('DOMContentLoaded', () => {
+            loadSettings(); // Load settings from KV
+
+            // --- UI Event Listeners ---
+            sidebarToggleOpen.addEventListener('click', () => body.classList.remove('sidebar-closed'));
+            sidebarToggleClose.addEventListener('click', () => body.classList.add('sidebar-closed'));
+
+            settingsButton.addEventListener('click', () => settingsModal.classList.remove('hidden'));
+            settingsCloseButton.addEventListener('click', () => settingsModal.classList.add('hidden'));
+
+            sendButton.addEventListener('click', handleSendText);
+            voiceToggleButton.addEventListener('click', toggleVoiceInput);
+            stopSpeakingButton.addEventListener('click', stopSpeaking);
+
+            textInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    handleSendText();
+                }
+            });
+
+            // Auto-resize textarea
+            textInput.addEventListener('input', () => {
+                textInput.style.height = 'auto';
+                textInput.style.height = (textInput.scrollHeight) + 'px';
+            });
+
+            // --- Settings Listeners ---
+            modelSelect.addEventListener('change', (e) => saveSetting('model', e.target.value));
+            voiceSelect.addEventListener('change', (e) => saveSetting('voice', e.target.value));
+            silenceThreshold.addEventListener('input', (e) => {
+                silenceValue.textContent = `${e.target.value} ms`;
+            });
+            silenceThreshold.addEventListener('change', (e) => saveSetting('silenceThreshold', parseInt(e.target.value, 10)));
+        });
+
+
+        // --- Core Functions ---
+
+        function toggleVoiceInput() {
+            if (chatMode === 'text') {
+                startVoiceInput();
+            } else {
+                stopVoiceInput();
+            }
+        }
+
+        async function startVoiceInput() {
+            if (!recognition) return;
+
+            // ** REMOVED the explicit sign-in call here **
+            if (!isAuthenticated) {
+                 // Check if running inside Puter, where auth is implicit
+                 if (puter.env === 'app') {
+                     isAuthenticated = true;
+                     console.log("Running inside Puter, assuming authenticated.");
+                 } else {
+                    // If running outside Puter, check if already signed in, otherwise error
+                     if(puter.auth.isSignedIn()){
+                         isAuthenticated = true;
+                     } else {
+                         showError("Authentication required. Please sign in to use voice features.");
+                         return; // Don't proceed if not signed in outside Puter env
+                     }
+                 }
+            }
+
+            // Stop any speaking
+            if (currentAudio) {
+                stopSpeaking();
+            }
+
+            chatMode = 'voice-input';
+            textInput.classList.add('hidden');
+            voiceInputOverlay.classList.remove('hidden');
+            sendButton.classList.add('hidden'); // Hide send button
+
+            try {
+                recognition.start();
+            } catch (e) {
+                console.error("Error starting recognition:", e);
+                if (e.name === 'InvalidStateError') {
+                    console.warn('Recognition already started, ignoring.');
+                } else {
+                     showError("Could not start voice input.");
+                     stopVoiceInput(); // Revert UI
+                }
+            }
+        }
+
+        function stopVoiceInput(stopMic = true) {
+            chatMode = 'text';
+            textInput.classList.remove('hidden');
+            voiceInputOverlay.classList.add('hidden');
+            sendButton.classList.remove('hidden'); // Show send button
+            voiceToggleButton.classList.remove('text-blue-500', 'voice-wave');
+            updateStatus('Ready', 'bg-gray-500');
+
+            if (stopMic && recognition) {
+                 try {
+                     recognition.stop();
+                 } catch(e) { console.warn("Minor error stopping recognition"); }
+            }
+        }
+
+        function handleSendText() {
+            const text = textInput.value.trim();
+            if (text && !isProcessing) {
+                isProcessing = true;
+
+                addMessage(text, 'user');
+                chatHistory.push({ role: 'user', content: text });
+                textInput.value = '';
+                textInput.style.height = 'auto';
+
+                getAIResponse(text);
+            }
+        }
+
+        async function getAIResponse(userText) {
+            isProcessing = true;
+            updateStatus('Thinking...', 'bg-yellow-500');
+
+             // Basic check before making API call
+             if (!isAuthenticated && puter.env !== 'app') {
+                 showError("Not authenticated. Cannot get AI response.");
+                 isProcessing = false;
+                 updateStatus('Error', 'bg-red-500');
+                 return;
+             }
+
+            try {
+                if (chatMode === 'voice-input') {
+                    // --- VOICE MODE: "Fake Streaming" by chunking sentences ---
+                    const response = await puter.ai.chat(chatHistory, { model: settings.model, stream: false });
+                    const aiText = response?.message?.content; // Optional chaining
+
+                    if (!aiText) { throw new Error("AI returned empty content."); }
+
+                    chatHistory.push({ role: 'assistant', content: aiText });
+                    const aiMessageParagraph = addMessage("", 'ai').querySelector('p');
+
+                    speechChunkQueue = aiText.split(/(?<=[.?!])\s+/g).filter(chunk => chunk.trim().length > 0);
+                    processChunkQueue(aiMessageParagraph); // This will handle setting isProcessing = false
+
+                } else {
+                    // --- TEXT MODE: Use real streaming ---
+                    const aiMessageEl = addMessage("", "ai");
+                    const pElement = aiMessageEl.querySelector('p');
+                    pElement.innerHTML = '<span class="opacity-50 blinking-cursor">...</span>';
+
+                    const responseStream = await puter.ai.chat(chatHistory, { model: settings.model, stream: true });
+
+                    let fullAIText = "";
+                    let isFirstChunk = true;
+
+                    for await (const part of responseStream) {
+                        if (!isProcessing) return; // Allow interruption
+                        if (isFirstChunk) { pElement.innerHTML = ""; isFirstChunk = false; }
+                        const chunk = part?.text || "";
+                        fullAIText += chunk;
+                        pElement.innerHTML = fullAIText.replace(/\n/g, '<br>') + '<span class="blinking-cursor">_</span>';
+                        chatMessages.scrollTop = chatMessages.scrollHeight;
+                    }
+
+                    if (isFirstChunk) { pElement.innerHTML = "[Empty Response]"; fullAIText = "[Empty Response]"; }
+                    else { pElement.innerHTML = fullAIText.replace(/\n/g, '<br>'); } // Remove cursor
+
+                    chatHistory.push({ role: 'assistant', content: fullAIText });
+                    isProcessing = false; // Finished processing
+                    updateStatus('Ready', 'bg-gray-500');
+                }
+
+            } catch (error) {
+                console.error('Error getting AI response:', error);
+                const errorMsg = `Sorry, I ran into an error: ${error.message || 'Please try again.'}`;
+                showError(errorMsg);
+                addMessage(errorMsg, 'ai');
+
+                isProcessing = false; // Reset flag on error
+                if (chatMode === 'voice-input') {
+                    stopVoiceInput(false); // Go back to text UI
+                    try { if (recognition) recognition.start(); } // Attempt restart
+                    catch(e){ console.error("Error restarting recognition after AI error"); }
+                } else {
+                    updateStatus('Ready', 'bg-gray-500');
+                }
+            }
+        }
+
+        async function processChunkQueue(pElement) {
+             if (!isProcessing || speechChunkQueue.length === 0) {
+                 console.log('Chunk queue processing stopped or finished.');
+                 if (isProcessing) { resetFooterAfterSpeech(); } // Only if finished naturally
+                 return;
+             }
+
+            updateStatus('Speaking...', 'bg-blue-500');
+            sendButton.classList.add('hidden');
+            voiceToggleButton.classList.add('hidden');
+            stopSpeakingButton.classList.remove('hidden'); // <<<--- Ensure button is shown
+
+            const chunk = speechChunkQueue.shift();
+            pElement.innerHTML += chunk.replace(/\n/g, '<br>') + " ";
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+
+            try {
+                // --- UPDATED API CALL ---
+                const audio = await puter.ai.txt2speech(chunk, {
+                    voice: settings.voice,
+                    engine: "generative", // <<<--- THE ONLY CHANGE
+                    language: "en-US"
+                });
+
+                currentAudio = audio;
+                audio.play();
+
+                audio.onended = () => {
+                    console.log('Chunk audio finished.');
+                    currentAudio = null;
+                    if (isProcessing) processChunkQueue(pElement); // Continue if not stopped
+                };
+
+                audio.onerror = (err) => {
+                    console.error("Error playing chunk audio:", err);
+                    currentAudio = null;
+                    if (isProcessing) processChunkQueue(pElement); // Continue if not stopped
+                };
+
+            } catch (error) {
+                console.error('Error with TTS for chunk:', error);
+                showError(`TTS Error: ${error.message || 'Could not speak.'}`);
+                if (isProcessing) processChunkQueue(pElement); // Continue if not stopped
+            }
+        }
+
+        function stopSpeaking() {
+            isProcessing = false; // Signal stop immediately
+            if (currentAudio) {
+                try {
+                    currentAudio.pause();
+                    currentAudio.onended = null;
+                    currentAudio.onerror = null;
+                } catch(e) { console.warn("Minor error pausing audio"); }
+                currentAudio = null;
+                console.log('Speech stopped by user.');
+            }
+            speechChunkQueue = [];
+            resetFooterAfterSpeech();
+        }
+
+        function resetFooterAfterSpeech() {
+            isProcessing = false; // Ensure flag is false
+
+            stopSpeakingButton.classList.add('hidden'); // <<<--- Ensure button is hidden
+            sendButton.classList.remove('hidden');
+            voiceToggleButton.classList.remove('hidden');
+
+            if (chatMode === 'voice-input') {
+                 try {
+                     // Ensure recognition is stopped before trying to start again
+                     if (recognition && recognition.readyState !== 'inactive') {
+                         recognition.stop();
+                     }
+                 } catch(e){ console.warn("Minor error stopping recog in reset");}
+                 setTimeout(() => { // Delay before restart
+                     try {
+                         // Double-check mode in case user switched during the short delay
+                         if (chatMode === 'voice-input' && recognition) {
+                             console.log("Restarting recognition after speech finished/stopped.");
+                             recognition.start();
+                         }
+                     }
+                     catch(e){
+                         if (e.name !== 'InvalidStateError') {
+                            console.error("Error restarting recog after speech delay", e);
+                         } else {
+                             console.warn("Recognition likely already starting, ignoring restart in resetFooter.");
+                         }
+                     }
+                 }, 50); // Short delay
+
+            } else {
+                updateStatus('Ready', 'bg-gray-500');
+            }
+        }
+
+
+        // --- Settings & KV Functions ---
+        async function loadSettings() {
+             // Set isAuthenticated based on environment or sign-in status
+             if (puter.env === 'app') {
+                 isAuthenticated = true;
+                 console.log("Running in Puter App, assuming authenticated.");
+             } else if (puter.auth.isSignedIn()) {
+                 isAuthenticated = true;
+                 console.log("User is signed in.");
+             } else {
+                 isAuthenticated = false;
+                 console.log("User is not signed in.");
+             }
+
+            try {
+                if (isAuthenticated) { // Only try to load if authenticated
+                    const loaded = await puter.kv.get('ai-chat-settings');
+                    if (loaded) {
+                        settings = { ...settings, ...loaded };
+                        console.log('Settings loaded:', settings);
+                    }
+                } else {
+                     console.log("Skipping settings load, not authenticated.");
+                }
+            } catch (e) {
+                console.warn('Could not load settings from KV:', e);
+                 // Don't show error to user for loading failure
+            }
+            // Update UI regardless
+            modelSelect.value = settings.model;
+            voiceSelect.value = settings.voice;
+            silenceThreshold.value = settings.silenceThreshold;
+            silenceValue.textContent = `${settings.silenceThreshold} ms`;
+        }
+
+        async function saveSetting(key, value) {
+            const oldValue = settings[key];
+            settings[key] = value;
+            console.log('Saving settings:', settings);
+
+            // ** REMOVED the explicit sign-in call here **
+            if (!isAuthenticated && puter.env !== 'app') {
+                showError("Not signed in. Cannot save settings.");
+                // Revert UI change
+                settings[key] = oldValue;
+                if (key === 'model') modelSelect.value = oldValue;
+                if (key === 'voice') voiceSelect.value = oldValue;
+                if (key === 'silenceThreshold') {
+                    silenceThreshold.value = oldValue;
+                    silenceValue.textContent = `${oldValue} ms`;
+                }
+                return;
+            }
+
+
+            try {
+                await puter.kv.set('ai-chat-settings', settings);
+            } catch (e) {
+                console.error('Could not save settings to KV:', e);
+                showError("Could not save settings.");
+                 // Revert UI change on failure
+                 settings[key] = oldValue;
+                 if (key === 'model') modelSelect.value = oldValue;
+                 if (key === 'voice') voiceSelect.value = oldValue;
+                 if (key === 'silenceThreshold') {
+                    silenceThreshold.value = oldValue;
+                    silenceValue.textContent = `${oldValue} ms`;
+                 }
+            }
+        }
+
+        // --- UI Helper Functions ---
+        function addMessage(text, sender) {
+            const messageEl = document.createElement('div');
+            messageEl.className = `p-3 rounded-lg max-w-lg lg:max-w-2xl shadow ${
+                sender === 'user' ? 'bg-gray-700 ml-auto' : 'bg-blue-600 mr-auto'
+            }`;
+            const pElement = document.createElement('p');
+            if (text) {
+                 const sanitizedText = text.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+                 pElement.innerHTML = sanitizedText.replace(/\n/g, '<br>');
+            }
+            messageEl.appendChild(pElement);
+            chatMessages.appendChild(messageEl);
+            chatMessages.scrollTo({ top: chatMessages.scrollHeight, behavior: 'smooth' });
+            return messageEl;
+        }
+
+        function updateStatus(text, lightColor) {
+            statusText.textContent = text;
+            const colorMap = {'bg-gray-500': '#6b7280','bg-green-500': '#22c55e','bg-yellow-500': '#eab308','bg-blue-500': '#3b82f6','bg-red-500': '#ef4444'};
+            statusLight.className = `w-4 h-4 rounded-full mr-2 transition-colors ${lightColor} light-glow`;
+            statusLight.style.setProperty('--glow-color', colorMap[lightColor] || '#6b7280');
+        }
+
+        let errorTimeout;
+        function showError(message) {
+             const lastError = errorToast.dataset.lastError;
+             if (message === lastError) return;
+             errorToast.dataset.lastError = message;
+             setTimeout(() => { delete errorToast.dataset.lastError; }, 2000);
+
+            console.error("showError:", message);
+            errorMessage.textContent = message;
+            errorToast.classList.remove('hidden', 'translate-x-full');
+            errorToast.classList.add('translate-x-0');
+            clearTimeout(errorTimeout);
+            errorTimeout = setTimeout(() => {
+                errorToast.classList.remove('translate-x-0');
+                errorToast.classList.add('translate-x-full');
+            }, 5000);
+        }
+    </script>
+</body>
+</html>
+
+
+
+
